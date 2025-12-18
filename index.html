@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Massive Realistic 3D Park (Tracking Map)</title>
+    <!-- Google Fonts: Roboto -->
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: 'Roboto', sans-serif;
+            background-color: #000;
+        }
+
+        /* メイン描画エリア */
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* UIパネル */
+        #ui-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 10;
+            background: rgba(15, 15, 20, 0.85);
+            backdrop-filter: blur(12px);
+            padding: 24px;
+            border-radius: 16px;
+            color: #fff;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+            width: 280px;
+            border: 1px solid rgba(255,255,255,0.15);
+        }
+
+        h1 {
+            font-size: 20px;
+            margin: 0 0 5px 0;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            color: #4db6ac;
+            text-transform: uppercase;
+        }
+
+        .subtitle {
+            font-size: 11px;
+            color: #888;
+            margin-bottom: 20px;
+            display: block;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding-bottom: 10px;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            font-size: 13px;
+            background: rgba(255,255,255,0.05);
+            padding: 8px;
+            border-radius: 6px;
+        }
+
+        .stat-label {
+            color: #aaa;
+        }
+
+        .stat-value {
+            font-weight: bold;
+            color: #ffca28;
+            font-family: monospace;
+            font-size: 14px;
+        }
+
+        .control-group {
+            margin-bottom: 18px;
+        }
+
+        label {
+            display: block;
+            font-size: 11px;
+            margin-bottom: 6px;
+            color: #ccc;
+            font-weight: 500;
+            text-transform: uppercase;
+        }
+
+        select, input[type="range"] {
+            width: 100%;
+            background: rgba(0,0,0,0.4);
+            border: 1px solid #555;
+            color: #fff;
+            padding: 8px;
+            border-radius: 6px;
+            font-family: 'Roboto', sans-serif;
+            font-size: 13px;
+            box-sizing: border-box;
+            transition: border-color 0.3s;
+        }
+
+        select:focus, input:focus {
+            outline: none;
+            border-color: #4db6ac;
+        }
+
+        /* カスタムスライダー */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #4db6ac;
+            cursor: pointer;
+            margin-top: -6px;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #555;
+            border-radius: 2px;
+        }
+
+        /* 右上のミニマップ (丸みを帯びた正方形) */
+        #minimap-container {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 240px;
+            height: 240px;
+            z-index: 10;
+            border-radius: 35px; /* 丸みを帯びた正方形 */
+            overflow: hidden;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.7);
+            border: 3px solid rgba(255,255,255,0.2);
+            background: #050505;
+        }
+
+        #minimap-label {
+            position: absolute;
+            bottom: 12px;
+            left: 0;
+            width: 100%;
+            text-align: center;
+            color: rgba(255,255,255,0.9);
+            font-size: 11px;
+            pointer-events: none;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.9);
+            font-weight: bold;
+            z-index: 12;
+            background: linear-gradient(to top, rgba(0,0,0,0.8), transparent);
+            padding-bottom: 5px;
+        }
+
+        /* ミニマップの中央マーカー（自分） */
+        #minimap-marker {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 10px;
+            height: 10px;
+            background: #ff3d00;
+            border: 2px solid #fff;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 11;
+            box-shadow: 0 0 5px rgba(0,0,0,0.5);
+        }
+
+        /* Loading Screen */
+        #loading {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            color: #4db6ac;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+            font-size: 24px;
+            font-weight: 300;
+            letter-spacing: 2px;
+            transition: opacity 1s ease-out;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loading">GENERATING WORLD...</div>
+
+    <!-- メイン3Dビュー -->
+    <div id="canvas-container"></div>
+
+    <!-- コントロールパネル -->
+    <div id="ui-panel">
+        <h1>Grand Park 3D</h1>
+        <span class="subtitle">Procedural Realistic Simulation</span>
+        
+        <div class="stat-row">
+            <span class="stat-label">TOTAL AREA</span>
+            <span class="stat-value">1,000,000 m²</span>
+        </div>
+
+        <div class="control-group">
+            <label>TIME OF DAY</label>
+            <input type="range" id="time-slider" min="0" max="24" step="0.1" value="12">
+            <div id="time-display" style="text-align: right; font-size: 12px; color: #4db6ac; margin-top:4px;">12:00</div>
+        </div>
+
+        <div class="control-group">
+            <label>WEATHER CONDITION</label>
+            <select id="weather-select">
+                <option value="sunny">Sunny (晴天)</option>
+                <option value="cloudy">Cloudy (曇天)</option>
+                <option value="rain">Rain (豪雨)</option>
+                <option value="snow">Snow (降雪)</option>
+                <option value="sleet">Sleet (みぞれ)</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- ミニマップ -->
+    <div id="minimap-container">
+        <div id="minimap-marker"></div> <!-- 中心点マーカー -->
+        <div id="minimap-label">LOCAL AREA MAP</div>
+        <!-- マップ用CanvasはJSでここに追加されます -->
+    </div>
+
+    <!-- Three.js Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/simplex-noise/2.4.0/simplex-noise.min.js"></script>
+
+    <script>
+        // ==========================================
+        // 1. 初期設定 (Setup)
+        // ==========================================
+        const container = document.getElementById('canvas-container');
+        const minimapContainer = document.getElementById('minimap-container');
+        const loadingScreen = document.getElementById('loading');
+
+        // シーンの作成
+        const scene = new THREE.Scene();
+        // リアルなフォグ（霧）の設定
+        scene.fog = new THREE.FogExp2(0xdfebff, 0.0008);
+
+        // カメラ（メインビュー）
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000);
+        camera.position.set(0, 10, 30); 
+
+        // ==========================================
+        // ミニマップ設定 (ここを変更)
+        // ==========================================
+        // 全体(1000)の1/5 = 200。半径はその半分で100。
+        const mapSize = 100; 
+        const mapCamera = new THREE.OrthographicCamera(-mapSize, mapSize, mapSize, -mapSize, 1, 1000);
+        // 位置は初期値。後でanimateで随時更新する
+        mapCamera.position.set(0, 500, 0);
+        mapCamera.lookAt(0, 0, 0);
+
+        // レンダラー（メイン）
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.0;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        container.appendChild(renderer.domElement);
+
+        // レンダラー（ミニマップ用）
+        const mapRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        mapRenderer.setSize(240, 240);
+        mapRenderer.shadowMap.enabled = false; 
+        mapRenderer.outputEncoding = THREE.sRGBEncoding;
+        minimapContainer.appendChild(mapRenderer.domElement);
+
+        // コントロール (OrbitControls)
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.maxPolarAngle = Math.PI / 2 - 0.02; 
+        controls.minDistance = 2;
+        controls.maxDistance = 200;
+
+        // ==========================================
+        // 2. 広大な環境構築 (Massive World Building)
+        // ==========================================
+
+        const WORLD_SIZE = 1000; 
+
+        // 地面 (草)
+        const planeGeometry = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, 256, 256);
+        const posAttribute = planeGeometry.attributes.position;
+        const simplex = new SimplexNoise();
+        
+        const pathWidth = 12; // 道幅
+
+        for (let i = 0; i < posAttribute.count; i++) {
+            const x = posAttribute.getX(i);
+            const y = posAttribute.getY(i); 
+            
+            const isNearPath = Math.abs(x) < pathWidth || Math.abs(y) < pathWidth;
+
+            let z = 0;
+            if (!isNearPath) {
+                const noise1 = simplex.noise2D(x * 0.01, y * 0.01) * 4;
+                const noise2 = simplex.noise2D(x * 0.05, y * 0.05) * 1;
+                z = noise1 + noise2;
+                
+                const distToPath = Math.min(Math.abs(x), Math.abs(y));
+                if(distToPath < pathWidth + 10) {
+                    const factor = (distToPath - pathWidth) / 10;
+                    z *= Math.max(0, factor);
+                }
+            }
+            
+            posAttribute.setZ(i, z);
+        }
+        planeGeometry.computeVertexNormals();
+
+        const planeMaterial = new THREE.MeshStandardMaterial({ 
+            color: 0x335522, 
+            roughness: 0.9,
+            metalness: 0.0,
+            flatShading: false
+        });
+        const ground = new THREE.Mesh(planeGeometry, planeMaterial);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // ==========================================
+        // 3. 構造物 - 十字路 (Structures)
+        // ==========================================
+
+        const pathGroup = new THREE.Group();
+        const pathMat = new THREE.MeshStandardMaterial({ 
+            color: 0x999999, 
+            roughness: 0.8,
+            metalness: 0.1 
+        });
+        
+        // 中心広場
+        const centerGeo = new THREE.CylinderGeometry(25, 25, 0.4, 64);
+        const centerPlaza = new THREE.Mesh(centerGeo, pathMat);
+        centerPlaza.position.y = 0.1;
+        centerPlaza.receiveShadow = true;
+        pathGroup.add(centerPlaza);
+
+        // 垂直の道
+        const pathGeoV = new THREE.BoxGeometry(16, 0.2, WORLD_SIZE);
+        const pathV = new THREE.Mesh(pathGeoV, pathMat);
+        pathV.position.y = 0.1;
+        pathV.receiveShadow = true;
+        pathGroup.add(pathV);
+
+        // 水平の道
+        const pathGeoH = new THREE.BoxGeometry(WORLD_SIZE, 0.2, 16);
+        const pathH = new THREE.Mesh(pathGeoH, pathMat);
+        pathH.position.y = 0.1;
+        pathH.receiveShadow = true;
+        pathGroup.add(pathH);
+
+        scene.add(pathGroup);
+
+        // ==========================================
+        // 4. 大量の木と街灯 (Instanced Rendering)
+        // ==========================================
+
+        const treeCount = 3000;
+        
+        // --- 木のジオメトリ ---
+        const trunkGeo = new THREE.CylinderGeometry(0.5, 0.8, 3, 6);
+        trunkGeo.translate(0, 1.5, 0);
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 1.0 });
+        const trunkMesh = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+        trunkMesh.castShadow = true;
+        trunkMesh.receiveShadow = true;
+
+        const leavesGeo = new THREE.IcosahedronGeometry(2.5, 0);
+        leavesGeo.translate(0, 4, 0);
+        const leavesMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.8 });
+        const leavesMesh = new THREE.InstancedMesh(leavesGeo, leavesMat, treeCount);
+        leavesMesh.castShadow = true;
+        leavesMesh.receiveShadow = true;
+
+        // --- 街灯 ---
+        const lampCount = 200;
+        const poleGeo = new THREE.CylinderGeometry(0.2, 0.2, 6, 8);
+        poleGeo.translate(0, 3, 0);
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.6, roughness: 0.4 });
+        const lampMesh = new THREE.InstancedMesh(poleGeo, poleMat, lampCount);
+        lampMesh.castShadow = true;
+
+        const bulbGeo = new THREE.SphereGeometry(0.5, 16, 16);
+        bulbGeo.translate(0, 6, 0);
+        const bulbMat = new THREE.MeshStandardMaterial({ color: 0xffffee, emissive: 0xffaa00, emissiveIntensity: 0 });
+        const bulbMesh = new THREE.InstancedMesh(bulbGeo, bulbMat, lampCount);
+
+        // --- 配置ロジック ---
+        const dummy = new THREE.Object3D();
+        let treeIdx = 0;
+        let lampIdx = 0;
+
+        for (let i = 0; i < 5000; i++) {
+            if (treeIdx >= treeCount) break;
+
+            const x = (Math.random() - 0.5) * WORLD_SIZE;
+            const z = (Math.random() - 0.5) * WORLD_SIZE;
+
+            if (Math.abs(x) < 20 || Math.abs(z) < 20) continue;
+
+            dummy.position.set(x, 0, z);
+            
+            const groundH = simplex.noise2D(x * 0.01, z * 0.01) * 4 + simplex.noise2D(x * 0.05, z * 0.05);
+            dummy.position.y = Math.max(0, groundH) - 0.5;
+
+            const scale = 0.8 + Math.random() * 0.6;
+            dummy.scale.set(scale, scale, scale);
+            dummy.rotation.y = Math.random() * Math.PI * 2;
+            dummy.updateMatrix();
+
+            trunkMesh.setMatrixAt(treeIdx, dummy.matrix);
+            leavesMesh.setMatrixAt(treeIdx, dummy.matrix);
+            treeIdx++;
+        }
+
+        const lampSpacing = 40;
+        const lampOffset = 12; 
+        
+        for (let x = -WORLD_SIZE/2 + 20; x < WORLD_SIZE/2 - 20; x += lampSpacing) {
+            if (lampIdx >= lampCount) break;
+            if (Math.abs(x) < 30) continue; 
+
+            dummy.position.set(x, 0, lampOffset);
+            dummy.scale.set(1, 1, 1);
+            dummy.rotation.y = 0;
+            dummy.updateMatrix();
+            lampMesh.setMatrixAt(lampIdx, dummy.matrix);
+            bulbMesh.setMatrixAt(lampIdx, dummy.matrix);
+            lampIdx++;
+
+            if (lampIdx < lampCount) {
+                dummy.position.set(x, 0, -lampOffset);
+                dummy.updateMatrix();
+                lampMesh.setMatrixAt(lampIdx, dummy.matrix);
+                bulbMesh.setMatrixAt(lampIdx, dummy.matrix);
+                lampIdx++;
+            }
+        }
+        
+        for (let z = -WORLD_SIZE/2 + 20; z < WORLD_SIZE/2 - 20; z += lampSpacing) {
+            if (lampIdx >= lampCount) break;
+            if (Math.abs(z) < 30) continue; 
+
+            dummy.position.set(lampOffset, 0, z);
+            dummy.updateMatrix();
+            lampMesh.setMatrixAt(lampIdx, dummy.matrix);
+            bulbMesh.setMatrixAt(lampIdx, dummy.matrix);
+            lampIdx++;
+
+            if (lampIdx < lampCount) {
+                dummy.position.set(-lampOffset, 0, z);
+                dummy.updateMatrix();
+                lampMesh.setMatrixAt(lampIdx, dummy.matrix);
+                bulbMesh.setMatrixAt(lampIdx, dummy.matrix);
+                lampIdx++;
+            }
+        }
+
+        scene.add(trunkMesh);
+        scene.add(leavesMesh);
+        scene.add(lampMesh);
+        scene.add(bulbMesh);
+
+        // ==========================================
+        // 5. 天候システム (Weather System)
+        // ==========================================
+        
+        const particleCount = 20000;
+        const particlesGeo = new THREE.BufferGeometry();
+        const particlePositions = new Float32Array(particleCount * 3);
+        const particleVelocities = [];
+
+        for(let i=0; i<particleCount; i++) {
+            particlePositions[i*3] = (Math.random() - 0.5) * WORLD_SIZE; 
+            particlePositions[i*3+1] = Math.random() * 80;               
+            particlePositions[i*3+2] = (Math.random() - 0.5) * WORLD_SIZE; 
+            
+            particleVelocities.push({
+                y: -(Math.random() * 0.2 + 0.1), 
+                x: (Math.random() - 0.5) * 0.05,
+                z: (Math.random() - 0.5) * 0.05
+            });
+        }
+        particlesGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+
+        const particleMat = new THREE.PointsMaterial({
+            color: 0xffffff,
+            size: 0.2,
+            transparent: true,
+            opacity: 0.0,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending
+        });
+
+        const weatherSystem = new THREE.Points(particlesGeo, particleMat);
+        scene.add(weatherSystem);
+
+        let currentWeather = 'sunny';
+        let weatherParams = { opacity: 0, size: 0.1, speedY: -0.1, speedX: 0, color: 0xffffff };
+
+        // ==========================================
+        // 6. ライティングと時間 (Lighting & Time)
+        // ==========================================
+
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.2);
+        scene.add(ambientLight);
+
+        const sunLight = new THREE.DirectionalLight(0xffffff, 1);
+        sunLight.position.set(100, 200, 100);
+        sunLight.castShadow = true;
+        
+        sunLight.shadow.mapSize.width = 4096; 
+        sunLight.shadow.mapSize.height = 4096;
+        const d = 500; 
+        sunLight.shadow.camera.left = -d;
+        sunLight.shadow.camera.right = d;
+        sunLight.shadow.camera.top = d;
+        sunLight.shadow.camera.bottom = -d;
+        sunLight.shadow.camera.far = 1000;
+        sunLight.shadow.bias = -0.0001;
+        scene.add(sunLight);
+
+        const hemiLight = new THREE.HemisphereLight(0x87CEEB, 0x444444, 0.6);
+        scene.add(hemiLight);
+
+        function updateTime(hour) {
+            const angle = (hour - 12) * (Math.PI / 12);
+            const radius = 400;
+            sunLight.position.x = Math.sin(angle) * radius;
+            sunLight.position.y = Math.cos(angle) * radius;
+            sunLight.position.z = 100;
+
+            let skyColor = new THREE.Color();
+            let sunIntensity = 0;
+
+            if (hour >= 6 && hour <= 18) {
+                sunIntensity = 1.2;
+                if (hour < 8 || hour > 16) { 
+                    skyColor.setHSL(0.08, 0.8, 0.6); 
+                    sunLight.color.setHSL(0.08, 0.8, 0.8);
+                    hemiLight.color.setHSL(0.6, 0.7, 0.6);
+                } else { 
+                    skyColor.setHSL(0.6, 0.5, 0.7);
+                    sunLight.color.setHSL(0.1, 0.1, 1.0);
+                    hemiLight.color.setHSL(0.6, 0.6, 0.6);
+                }
+            } else { 
+                skyColor.setHSL(0.65, 0.8, 0.02);
+                sunIntensity = 0;
+                sunLight.color.setHex(0x000000);
+                hemiLight.color.setHex(0x080820);
+                hemiLight.intensity = 0.2;
+            }
+
+            if (currentWeather !== 'sunny') {
+                sunIntensity *= 0.3;
+                skyColor.lerp(new THREE.Color(0x333333), 0.8);
+            }
+
+            sunLight.intensity = sunIntensity;
+            scene.fog.color.copy(skyColor);
+            scene.background = skyColor;
+
+            const isNight = (hour < 6 || hour > 18);
+            bulbMat.emissiveIntensity = isNight ? 2.0 : 0.0;
+
+            const h = Math.floor(hour);
+            const m = Math.floor((hour - h) * 60);
+            document.getElementById('time-display').innerText = 
+                `${h.toString().padStart(2,'0')}:${m.toString().padStart(2,'0')}`;
+        }
+
+        function updateWeatherLogic(type) {
+            currentWeather = type;
+            switch(type) {
+                case 'sunny':
+                    weatherParams.opacity = 0;
+                    scene.fog.density = 0.0008;
+                    break;
+                case 'cloudy':
+                    weatherParams.opacity = 0;
+                    scene.fog.density = 0.005;
+                    break;
+                case 'rain':
+                    weatherParams.opacity = 0.7;
+                    weatherParams.size = 0.3;
+                    weatherParams.speedY = -1.5;
+                    weatherParams.color = 0xaaccff;
+                    scene.fog.density = 0.008;
+                    break;
+                case 'snow':
+                    weatherParams.opacity = 0.9;
+                    weatherParams.size = 0.5;
+                    weatherParams.speedY = -0.2;
+                    weatherParams.speedX = 0.05;
+                    weatherParams.color = 0xffffff;
+                    scene.fog.density = 0.01;
+                    break;
+                case 'sleet':
+                    weatherParams.opacity = 0.6;
+                    weatherParams.size = 0.25;
+                    weatherParams.speedY = -1.0;
+                    weatherParams.color = 0xddeeff;
+                    scene.fog.density = 0.008;
+                    break;
+            }
+            particleMat.opacity = weatherParams.opacity;
+            particleMat.size = weatherParams.size;
+            particleMat.color.setHex(weatherParams.color);
+            updateTime(parseFloat(document.getElementById('time-slider').value));
+        }
+
+        // ==========================================
+        // 7. アニメーションループ (Animation Loop)
+        // ==========================================
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+            const time = clock.getElapsedTime();
+
+            controls.update();
+
+            // 天候アニメーション
+            if (currentWeather !== 'sunny' && currentWeather !== 'cloudy') {
+                const positions = weatherSystem.geometry.attributes.position.array;
+                for(let i=0; i<particleCount; i++) {
+                    positions[i*3+1] += weatherParams.speedY; 
+
+                    if(currentWeather === 'snow') {
+                        positions[i*3] += Math.sin(time + positions[i*3+1]*0.1) * 0.1;
+                        positions[i*3+2] += Math.cos(time + positions[i*3+1]*0.1) * 0.1;
+                    }
+
+                    if (positions[i*3+1] < 0) {
+                        positions[i*3+1] = 80;
+                        positions[i*3] = (Math.random() - 0.5) * WORLD_SIZE; 
+                        positions[i*3+2] = (Math.random() - 0.5) * WORLD_SIZE;
+                    }
+                }
+                weatherSystem.geometry.attributes.position.needsUpdate = true;
+            }
+
+            // メインレンダリング
+            renderer.render(scene, camera);
+
+            // ==========================================
+            // ミニマップ追従更新
+            // ==========================================
+            // controls.target はカメラが向いている中心点（視線の先）
+            // マップの中心をこの位置に同期させる
+            const targetX = controls.target.x;
+            const targetZ = controls.target.z;
+
+            mapCamera.position.x = targetX;
+            mapCamera.position.z = targetZ;
+            mapCamera.lookAt(targetX, 0, targetZ);
+
+            mapRenderer.render(scene, mapCamera);
+        }
+
+        // ==========================================
+        // 8. イベントリスナー (Event Listeners)
+        // ==========================================
+        
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        document.getElementById('time-slider').addEventListener('input', (e) => {
+            updateTime(parseFloat(e.target.value));
+        });
+
+        document.getElementById('weather-select').addEventListener('change', (e) => {
+            updateWeatherLogic(e.target.value);
+        });
+
+        // 読み込み完了後に画面を表示
+        window.onload = () => {
+            setTimeout(() => {
+                loadingScreen.style.opacity = 0;
+                setTimeout(() => {
+                    loadingScreen.style.display = 'none';
+                }, 1000);
+            }, 500);
+        };
+
+        // 初期実行
+        updateTime(12);
+        updateWeatherLogic('sunny');
+        animate();
+
+    </script>
+</body>
+</html>
