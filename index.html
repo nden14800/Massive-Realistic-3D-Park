@@ -216,7 +216,7 @@
         
         <div class="stat-row">
             <span class="stat-label">TOTAL AREA</span>
-            <span class="stat-value">1,000,000 m²</span>
+            <span class="stat-value">100 ha<br><span style="font-size:11px; color:#888;">(1,000,000 m²)</span></span>
         </div>
 
         <div class="control-group">
@@ -267,12 +267,10 @@
         camera.position.set(0, 10, 30); 
 
         // ==========================================
-        // ミニマップ設定 (ここを変更)
+        // ミニマップ設定
         // ==========================================
-        // 全体(1000)の1/5 = 200。半径はその半分で100。
         const mapSize = 100; 
         const mapCamera = new THREE.OrthographicCamera(-mapSize, mapSize, mapSize, -mapSize, 1, 1000);
-        // 位置は初期値。後でanimateで随時更新する
         mapCamera.position.set(0, 500, 0);
         mapCamera.lookAt(0, 0, 0);
 
@@ -308,7 +306,7 @@
 
         const WORLD_SIZE = 1000; 
 
-        // 地面 (草)
+        // 地面生成
         const planeGeometry = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, 256, 256);
         const posAttribute = planeGeometry.attributes.position;
         const simplex = new SimplexNoise();
@@ -338,8 +336,9 @@
         }
         planeGeometry.computeVertexNormals();
 
+        // 地面の色（Deep Forest Green）
         const planeMaterial = new THREE.MeshStandardMaterial({ 
-            color: 0x335522, 
+            color: 0x152205, 
             roughness: 0.9,
             metalness: 0.0,
             flatShading: false
@@ -355,9 +354,9 @@
 
         const pathGroup = new THREE.Group();
         const pathMat = new THREE.MeshStandardMaterial({ 
-            color: 0x999999, 
-            roughness: 0.8,
-            metalness: 0.1 
+            color: 0x777777, 
+            roughness: 0.9,
+            metalness: 0.0 
         });
         
         // 中心広場
@@ -384,7 +383,78 @@
         scene.add(pathGroup);
 
         // ==========================================
-        // 4. 大量の木と街灯 (Instanced Rendering)
+        // 4. ベンチの配置 (Benches)
+        // ==========================================
+
+        // --- ベンチ生成関数 ---
+        function createBench() {
+            const benchGroup = new THREE.Group();
+            
+            const woodMat = new THREE.MeshStandardMaterial({ color: 0x3d2817, roughness: 0.9 }); // 濃い木の色
+            const metalMat = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.7, roughness: 0.3 });
+
+            // 脚
+            const legGeo = new THREE.BoxGeometry(0.2, 1.0, 1.8);
+            const leg1 = new THREE.Mesh(legGeo, metalMat);
+            leg1.position.set(-1.8, 0.5, 0);
+            leg1.castShadow = true;
+            
+            const leg2 = new THREE.Mesh(legGeo, metalMat);
+            leg2.position.set(1.8, 0.5, 0);
+            leg2.castShadow = true;
+            
+            // 座面
+            const seatGeo = new THREE.BoxGeometry(4.0, 0.15, 1.5);
+            const seat = new THREE.Mesh(seatGeo, woodMat);
+            seat.position.set(0, 1.0, 0);
+            seat.castShadow = true;
+            seat.receiveShadow = true;
+
+            // 背もたれ
+            const backGeo = new THREE.BoxGeometry(4.0, 1.0, 0.15);
+            const back = new THREE.Mesh(backGeo, woodMat);
+            back.position.set(0, 1.8, -0.6);
+            back.rotation.x = -0.2;
+            back.castShadow = true;
+            back.receiveShadow = true;
+
+            benchGroup.add(leg1, leg2, seat, back);
+            return benchGroup;
+        }
+
+        // ベンチの配置 (道の脇に)
+        const benchSpacing = 50;
+        const benchOffset = 14; 
+        
+        for (let x = -WORLD_SIZE/2 + 25; x < WORLD_SIZE/2 - 25; x += benchSpacing) {
+            if (Math.abs(x) < 35) continue;
+            
+            let b1 = createBench();
+            b1.position.set(x, 0, benchOffset);
+            b1.rotation.y = Math.PI; 
+            scene.add(b1);
+
+            let b2 = createBench();
+            b2.position.set(x, 0, -benchOffset);
+            scene.add(b2);
+        }
+
+        for (let z = -WORLD_SIZE/2 + 25; z < WORLD_SIZE/2 - 25; z += benchSpacing) {
+            if (Math.abs(z) < 35) continue;
+
+            let b3 = createBench();
+            b3.position.set(benchOffset, 0, z);
+            b3.rotation.y = -Math.PI / 2;
+            scene.add(b3);
+
+            let b4 = createBench();
+            b4.position.set(-benchOffset, 0, z);
+            b4.rotation.y = Math.PI / 2;
+            scene.add(b4);
+        }
+
+        // ==========================================
+        // 5. 大量の木と街灯 (Instanced Rendering)
         // ==========================================
 
         const treeCount = 3000;
@@ -392,14 +462,20 @@
         // --- 木のジオメトリ ---
         const trunkGeo = new THREE.CylinderGeometry(0.5, 0.8, 3, 6);
         trunkGeo.translate(0, 1.5, 0);
-        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: 1.0 });
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3e2723, roughness: 1.0 });
         const trunkMesh = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
         trunkMesh.castShadow = true;
         trunkMesh.receiveShadow = true;
 
         const leavesGeo = new THREE.IcosahedronGeometry(2.5, 0);
         leavesGeo.translate(0, 4, 0);
-        const leavesMat = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.8 });
+        
+        // 葉っぱの色（Deep Forest Green）
+        const leavesMat = new THREE.MeshStandardMaterial({ 
+            color: 0x0a330a, 
+            roughness: 0.85,
+            flatShading: true
+        });
         const leavesMesh = new THREE.InstancedMesh(leavesGeo, leavesMat, treeCount);
         leavesMesh.castShadow = true;
         leavesMesh.receiveShadow = true;
@@ -408,7 +484,7 @@
         const lampCount = 200;
         const poleGeo = new THREE.CylinderGeometry(0.2, 0.2, 6, 8);
         poleGeo.translate(0, 3, 0);
-        const poleMat = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.6, roughness: 0.4 });
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, metalness: 0.6, roughness: 0.4 });
         const lampMesh = new THREE.InstancedMesh(poleGeo, poleMat, lampCount);
         lampMesh.castShadow = true;
 
@@ -429,6 +505,7 @@
             const z = (Math.random() - 0.5) * WORLD_SIZE;
 
             if (Math.abs(x) < 20 || Math.abs(z) < 20) continue;
+            // 遊具エリアの除外ロジックを削除（木が全面的に生えるように）
 
             dummy.position.set(x, 0, z);
             
@@ -494,7 +571,7 @@
         scene.add(bulbMesh);
 
         // ==========================================
-        // 5. 天候システム (Weather System)
+        // 6. 天候システム (Weather System)
         // ==========================================
         
         const particleCount = 20000;
@@ -531,7 +608,7 @@
         let weatherParams = { opacity: 0, size: 0.1, speedY: -0.1, speedX: 0, color: 0xffffff };
 
         // ==========================================
-        // 6. ライティングと時間 (Lighting & Time)
+        // 7. ライティングと時間 (Lighting & Time)
         // ==========================================
 
         const ambientLight = new THREE.AmbientLight(0xffffff, 0.2);
@@ -643,7 +720,7 @@
         }
 
         // ==========================================
-        // 7. アニメーションループ (Animation Loop)
+        // 8. アニメーションループ (Animation Loop)
         // ==========================================
         const clock = new THREE.Clock();
 
@@ -680,8 +757,6 @@
             // ==========================================
             // ミニマップ追従更新
             // ==========================================
-            // controls.target はカメラが向いている中心点（視線の先）
-            // マップの中心をこの位置に同期させる
             const targetX = controls.target.x;
             const targetZ = controls.target.z;
 
@@ -693,7 +768,7 @@
         }
 
         // ==========================================
-        // 8. イベントリスナー (Event Listeners)
+        // 9. イベントリスナー (Event Listeners)
         // ==========================================
         
         window.addEventListener('resize', () => {
